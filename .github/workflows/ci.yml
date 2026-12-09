@@ -546,14 +546,20 @@ jobs:
         python fbgemm_gpu/bench/jagged_tensor_benchmark.py device --batch-size 8 --max-len 16
 
   publish:
-    needs: [ compose, test-torchcodec, test-fbgemm ]
+    needs: [ compose, test-torchcodec ]
     if: ${{ !(failure() || cancelled()) }}
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       id-token: write
     env:
       WHEELS: torchlib-all-wheels
     steps:
+    - name: 'Checkout'
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
     - name: 'Download wheels'
       uses: actions/download-artifact@v8
       with:
@@ -568,8 +574,50 @@ jobs:
         cp ./_wheels/${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}/torchcodec_xpu-*.whl _publish/
         cp ./_wheels/${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}/torchlib_xpu-*.whl _publish/
         ls -al _publish/
+    - name: 'Check versions on PyPI'
+      run: bash .github/scripts/check-pypi-versions.sh _publish
     - name: Publish package distributions to PyPI
       if: github.event_name == 'release'
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
         packages-dir: _publish
+        skip-existing: true
+
+  # Separate from the publish job, so that each package waits only for its own
+  # tests and a failure in one does not stop the other from being published.
+  publish-fbgemm:
+    needs: [ compose, test-fbgemm ]
+    if: ${{ !(failure() || cancelled()) }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      WHEELS: torchlib-all-wheels
+    steps:
+    - name: 'Checkout'
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - name: 'Download wheels'
+      uses: actions/download-artifact@v8
+      with:
+        name: ${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}
+        path: _wheels
+    - name: 'List wheels'
+      run: |
+        tree _wheels/
+    - name: 'Prepare wheels'
+      run: |
+        rm -rf _publish && mkdir _publish
+        cp ./_wheels/${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}/fbgemm_xpu-*.whl _publish/
+        ls -al _publish/
+    - name: 'Check versions on PyPI'
+      run: bash .github/scripts/check-pypi-versions.sh _publish
+    - name: Publish package distributions to PyPI
+      if: github.event_name == 'release'
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        packages-dir: _publish
+        skip-existing: true
