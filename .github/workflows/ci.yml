@@ -564,13 +564,22 @@ jobs:
         tree _wheels/
     - name: 'Prepare wheels'
       run: |
-        rm -rf _publish && mkdir _publish
+        rm -rf _publish _publish_fbgemm && mkdir _publish _publish_fbgemm
         cp ./_wheels/${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}/torchcodec_xpu-*.whl _publish/
         cp ./_wheels/${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}/torchlib_xpu-*.whl _publish/
-        ls -al _publish/
+        cp ./_wheels/${{ env.WHEELS }}-${{ env.PR_OR_SHA }}-${{ env.UNIQUE_ID }}/fbgemm_xpu-*.whl _publish_fbgemm/
+        ls -al _publish/ _publish_fbgemm/
     - name: Publish package distributions to PyPI
       if: github.event_name == 'release'
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
         packages-dir: _publish
+        skip-existing: true
+    # Separate step after the one above, so that a failed fbgemm-xpu upload
+    # does not stop torchcodec-xpu and torchlib-xpu from being published.
+    - name: Publish fbgemm-xpu to PyPI
+      if: github.event_name == 'release'
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        packages-dir: _publish_fbgemm
         skip-existing: true
